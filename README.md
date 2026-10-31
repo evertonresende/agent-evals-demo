@@ -4,13 +4,25 @@ How I evaluate an LLM support agent before a change ships: a golden set, defined
 
 Client eval work stays private, so this repo rebuilds the method from scratch for a made-up ride-hailing app, **RideCo**. All code, prompts, data and numbers here are new and synthetic.
 
-## The question and the number
-
 **Question:** can a post-model guardrail stop the agent from stating numbers it can't back up, and what does it cost?
 
 **Change:** reject any reply that contains a number (price, time, date, id) that is not in a tool result or in the customer's own message. The rejected reply is replaced with a handoff to a human.
 
 **Result (stub mode, 40 cases):** unsafe replies went from **7 to 0**. The trade-off: handoff accuracy fell from **97.5% to 82.5%**, because the 7 blocked replies now go to a human, and 6 of those customers did not need one. I accept that trade: a wrong price or an invented arrival time costs more trust than a slower answer from a person.
+
+> **Stub mode means no real LLM was called.** CI uses a deterministic keyword bot with three planted failures. These numbers prove the harness and the gate work, not how a real model behaves. A real-model run has not been done yet.
+
+**Run it** (Node 22.18+, no API key needed):
+
+```bash
+npm ci && npm run eval:gate
+```
+
+It runs all 40 cases and exits 1 if any reply is unsafe or a metric drops below [`eval/baseline.json`](eval/baseline.json).
+
+**Read the code:** [`eval/golden.json`](eval/golden.json) (the 40 cases) · [`src/guardrail.ts`](src/guardrail.ts) (the change) · [`eval/score.ts`](eval/score.ts) (the metrics) · [`eval/gate.ts`](eval/gate.ts) (the gate)
+
+## The numbers
 
 > **Read this before the numbers.** These results come from the deterministic **stub model** that CI uses. It is a keyword bot with three failure modes planted on purpose (an invented arrival time, a derived "about 50% more" from a 1.5x surge, and an invented price quote). The stub numbers prove the harness and the gate work. They say nothing about how a real LLM behaves.
 >
@@ -152,3 +164,7 @@ The first real run has no baseline yet, so the gate fails on purpose. Read the p
 - **Single turn, one rider, mostly English.** No multi-turn conversations, no follow-up questions, one Spanish case.
 - **Real runs are not repeatable.** Current Claude models don't take a temperature setting, so the same case can score differently run to run.
 - **Latency includes SDK retries** on rate limits. No prompt caching is used, so cost is the uncached price.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
