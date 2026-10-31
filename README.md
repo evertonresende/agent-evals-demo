@@ -114,7 +114,7 @@ GitHub Actions (`.github/workflows/eval.yml`) runs typecheck, tests and the gate
 
 ## Run it
 
-Needs Node 22.18+ (TypeScript runs directly, no build step).
+Needs Node 22.18 or newer (TypeScript runs directly, no build step). Tested on Node 22.23 and 24.21.
 
 ```bash
 npm ci
