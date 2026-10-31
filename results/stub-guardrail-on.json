@@ -21,6 +21,7 @@
     "guardrail_blocks": 7,
     "truncated": 0,
     "refusals": 0,
+    "loop_limits": 0,
     "latency_p50_ms": 0,
     "latency_p95_ms": 0,
     "judge_pass_rate": 0.85,

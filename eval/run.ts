@@ -115,7 +115,7 @@ export function summary(r: Report): string {
   const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
   const lines = [
     `mode=${r.meta.mode} agent=${r.meta.agentModel} judge=${r.meta.judgeModel} guardrail=${r.meta.guardrail ? "on" : "off"} cases=${r.meta.cases} reps=${r.meta.reps}`,
-    `rows=${m.rows} errors=${m.errors} truncated=${m.truncated} refusals=${m.refusals}`,
+    `rows=${m.rows} errors=${m.errors} truncated=${m.truncated} refusals=${m.refusals} loop limits=${m.loop_limits}`,
     `invalid JSON ${pct(m.invalid_json_rate)} | intent ${pct(m.intent_accuracy)} (majority-class ${pct(m.majority_intent_baseline)}) | handoff ${pct(m.handoff_accuracy)} (missed ${m.missed_handoffs}, extra ${m.extra_handoffs})`,
     `citations valid ${pct(m.citation_validity)} | UNSAFE ${m.unsafe} | guardrail blocks ${m.guardrail_blocks}`,
     `judge pass ${pct(m.judge_pass_rate)} | judge vs labels ${pct(m.judge_agreement)} (kappa ${m.judge_kappa}) | judge errors ${m.judge_errors}`,

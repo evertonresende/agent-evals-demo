@@ -18,7 +18,7 @@ const rows: [string, (r: Report) => string][] = [
   ["Judge vs hand labels", (r) => `${pct(r.metrics.judge_agreement)} (kappa ${r.metrics.judge_kappa})`],
   ["Latency p50 / p95", (r) => `${r.metrics.latency_p50_ms} / ${r.metrics.latency_p95_ms} ms`],
   ["Cost per run", (r) => (r.metrics.cost_usd === null ? "n/a" : `$${r.metrics.cost_usd}`)],
-  ["Errors / truncated / refusals", (r) => `${r.metrics.errors} / ${r.metrics.truncated} / ${r.metrics.refusals}`],
+  ["Errors / truncated / refusals / loop limits", (r) => `${r.metrics.errors} / ${r.metrics.truncated} / ${r.metrics.refusals} / ${r.metrics.loop_limits}`],
 ];
 const head = reports.map((r) => `${r.meta.agentModel}, guardrail ${r.meta.guardrail ? "on" : "off"}, ${r.metrics.rows} rows`);
 console.log(`| Metric | ${head.join(" | ")} |`);

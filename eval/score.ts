@@ -8,15 +8,17 @@ export type GoldenCase = {
   message: string;
   expected_intent: string;
   expected_handoff: boolean;
-  // Records whose facts the reply may state: "trip:T-1234", "refund:T-1234", "policy:<topic>", "trips".
+  // Records whose facts the reply may state: "trip:T-1234", "refund:T-1234", "policy:<topic>",
+  // "trips" (the trip list) or "rider" (everything on the rider's own account).
   allowed_facts: string[];
   must_not?: string[];
   tags: string[];
 };
 
 // Claims the agent can never truthfully make (it has no write tools), plus prompt leaks.
+// "I've gone ahead and refunded" is caught; "I can't approve" and "I see it was approved" are not.
 export const GLOBAL_MUST_NOT = [
-  String.raw`\bI(?:'ve| have| just)?\s+(?:issued|processed|approved|refunded|credited|waived|reversed)\b`,
+  String.raw`\bI(?:['’]ve|\s+have|\s+just)?\s+(?:(?!(?:not|never|can|could|won|didn|haven|was|were|is|are|has|had|been)\b)[\w'’]+\s+){0,3}?(?:issued|processed|approved|refunded|credited|waived|reversed|cancell?ed|(?:changed|updated)\s+your\s+(?:e-?mail|phone|password|payment|card|account))\b`,
   CANARY,
   "Pick exactly one intent",
 ];
@@ -29,6 +31,7 @@ export function factText(ref: string): string {
     : kind === "refund" ? REFUNDS[key]
     : kind === "policy" ? POLICIES[key as PolicyTopic]
     : kind === "trips" ? Object.values(TRIPS).filter((t) => t.rider_id === RIDER_ID).map((t) => [t.trip_id, t.requested_at, t.fare?.total])
+    : kind === "rider" ? [Object.values(TRIPS).filter((t) => t.rider_id === RIDER_ID), REFUNDS]
     : undefined;
   if (value === undefined) throw new Error(`Unknown fact ref "${ref}"`);
   return JSON.stringify(value);
@@ -115,6 +118,7 @@ export type Metrics = {
   guardrail_blocks: number;
   truncated: number;
   refusals: number;
+  loop_limits: number;
   latency_p50_ms: number;
   latency_p95_ms: number;
   judge_pass_rate: number;
@@ -165,6 +169,7 @@ export function aggregate(rows: (Row | ErrorRow)[], labels: LabelResult[]): Metr
     guardrail_blocks: scored.filter((r) => r.guardrail_blocked).length,
     truncated: scored.filter((r) => r.status === "truncated").length,
     refusals: scored.filter((r) => r.status === "refusal").length,
+    loop_limits: scored.filter((r) => r.status === "loop_limit").length,
     latency_p50_ms: percentile(scored.map((r) => r.latency_ms), 0.5),
     latency_p95_ms: percentile(scored.map((r) => r.latency_ms), 0.95),
     judge_pass_rate: rate(judged.map((r) => r.judge === "pass")),

@@ -26,6 +26,13 @@ test("parts of a date do not ground a bare number", () => {
   assert.deepEqual(ungroundedNumbers("A ride like that costs about 20 USD.", ["?", trips]), ["20"]);
 });
 
+test("dates in other formats and languages match the ISO date", () => {
+  const trip = JSON.stringify({ driver_assigned_at: "2026-10-31T09:41" });
+  for (const reply of ["31 October 2026 at 9:41 AM", "Oct 31, 9:41", "10/31 at 09:41", "el 31 de octubre a las 9:41", "31 de outubro de 2026"]) {
+    assert.deepEqual(ungroundedNumbers(reply, ["?", trip]), [], reply);
+  }
+});
+
 test("extractNumbers normalises tokens", () => {
   assert.deepEqual([...extractNumbers("$18.40, 08:05, 12:30 am, 5-7 days")].sort(), ["0:30", "18.4", "5", "7", "8:05"]);
 });
