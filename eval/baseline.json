@@ -1,0 +1,11 @@
+{
+  "stub": {
+    "intent_accuracy": 0.875,
+    "handoff_accuracy": 0.825,
+    "citation_validity": 1,
+    "judge_pass_rate": 0.85,
+    "judge_agreement": 0.769,
+    "invalid_json_rate": 0,
+    "tolerance": 0
+  }
+}

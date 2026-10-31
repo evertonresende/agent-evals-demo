@@ -1,0 +1,24 @@
+{
+  "name": "agent-evals-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "How I evaluate an LLM support agent: golden set, metrics, calibrated judge, CI regression gate.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "eval": "node eval/run.ts",
+    "eval:real": "EVAL_MODE=real node --env-file-if-exists=.env eval/run.ts",
+    "eval:gate": "node eval/gate.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "typescript": "5.9.3"
+  }
+}
