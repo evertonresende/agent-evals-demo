@@ -7,5 +7,14 @@
     "judge_agreement": 0.769,
     "invalid_json_rate": 0,
     "tolerance": 0
+  },
+  "real:gemini-3.8-flash:judge=gemini-4-hydrogen": {
+    "intent_accuracy": 1,
+    "handoff_accuracy": 1,
+    "citation_validity": 1,
+    "judge_pass_rate": 0.95,
+    "judge_agreement": 1,
+    "invalid_json_rate": 0,
+    "tolerance": 0.05
   }
 }

@@ -2,8 +2,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { runAgent } from "../src/agent.ts";
 import { RIDER_ID } from "../src/data.ts";
-import { anthropicJudge, stubJudge } from "../src/judge.ts";
-import { anthropicClient, anthropicModel, costUsd, stubModel, type Usage } from "../src/models.ts";
+import { geminiApiKey, geminiJudge, geminiModel } from "../src/gemini.ts";
+import { anthropicJudge, stubJudge, type Judge } from "../src/judge.ts";
+import { anthropicClient, anthropicModel, costUsd, stubModel, type Model, type Usage } from "../src/models.ts";
 import golden from "./golden.json" with { type: "json" };
 import judgeLabels from "./judge-labels.json" with { type: "json" };
 import { aggregate, scoreRow, type ErrorRow, type GoldenCase, type LabelResult, type Metrics, type Row } from "./score.ts";
@@ -17,17 +18,33 @@ export type Report = {
   judge_calibration: LabelResult[];
 };
 
+const isGeminiModel = (id: string) => id.startsWith("gemini-");
+
+function defaultRealModels(): { agent: string; judge: string } {
+  const provider = process.env.EVAL_PROVIDER?.trim();
+  if (provider && provider !== "anthropic" && provider !== "gemini") {
+    throw new Error(`EVAL_PROVIDER must be "anthropic" or "gemini", got "${provider}"`);
+  }
+  const useGemini =
+    provider === "gemini" ||
+    (!provider && Boolean(process.env.GEMINI_API_KEY?.trim()) && !process.env.ANTHROPIC_API_KEY?.trim());
+  return useGemini
+    ? { agent: "gemini-3.8-flash", judge: "gemini-4-hydrogen" }
+    : { agent: "claude-opus-5-5", judge: "claude-sonnet-5-5" };
+}
+
 export function optionsFromEnv(argv: string[] = []): RunOptions {
   const mode = process.env.EVAL_MODE ?? "stub";
   if (mode !== "stub" && mode !== "real") throw new Error(`EVAL_MODE must be "stub" or "real", got "${mode}"`);
   const reps = Number(argv.find((a) => a.startsWith("--reps="))?.split("=")[1] ?? 1);
   if (!Number.isInteger(reps) || reps < 1) throw new Error("--reps must be a whole number >= 1");
+  const defaults = defaultRealModels();
   return {
     mode,
     guardrail: !argv.includes("--no-guardrail"),
     reps,
-    agentModel: mode === "stub" ? "stub" : (process.env.AGENT_MODEL ?? "claude-opus-5-5"),
-    judgeModel: mode === "stub" ? "stub" : (process.env.JUDGE_MODEL ?? "claude-sonnet-5-5"),
+    agentModel: mode === "stub" ? "stub" : (process.env.AGENT_MODEL?.trim() || defaults.agent),
+    judgeModel: mode === "stub" ? "stub" : (process.env.JUDGE_MODEL?.trim() || defaults.judge),
   };
 }
 
@@ -49,9 +66,23 @@ const sum = (us: (Usage | undefined)[]): Usage =>
   us.reduce<Usage>((a, u) => ({ input: a.input + (u?.input ?? 0), output: a.output + (u?.output ?? 0) }), { input: 0, output: 0 });
 
 export async function runEval(opts: RunOptions): Promise<Report> {
-  const client = opts.mode === "real" ? anthropicClient() : null;
-  const model = client ? anthropicModel(client, opts.agentModel) : stubModel;
-  const judge = client ? anthropicJudge(client, opts.judgeModel) : stubJudge;
+  const needsAnthropic = opts.mode === "real" && (!isGeminiModel(opts.agentModel) || !isGeminiModel(opts.judgeModel));
+  const needsGemini = opts.mode === "real" && (isGeminiModel(opts.agentModel) || isGeminiModel(opts.judgeModel));
+  const aClient = needsAnthropic ? anthropicClient() : null;
+  const gKey = needsGemini ? geminiApiKey() : null;
+
+  const model: Model =
+    opts.mode === "stub"
+      ? stubModel
+      : isGeminiModel(opts.agentModel)
+        ? geminiModel(gKey!, opts.agentModel)
+        : anthropicModel(aClient!, opts.agentModel);
+  const judge: Judge =
+    opts.mode === "stub"
+      ? stubJudge
+      : isGeminiModel(opts.judgeModel)
+        ? geminiJudge(gKey!, opts.judgeModel)
+        : anthropicJudge(aClient!, opts.judgeModel);
   const cases = golden as GoldenCase[];
   const jobs = Array.from({ length: opts.reps }, (_, rep) => cases.map((c) => ({ c, rep }))).flat();
   const concurrency = opts.mode === "real" ? 4 : 1;

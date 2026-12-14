@@ -16,12 +16,20 @@ export type ModelRequest = { system: string; messages: Anthropic.MessageParam[];
 
 export type Model = { id: string; call(req: ModelRequest): Promise<ModelTurn> };
 
-// USD per 1M tokens, from Anthropic's published price list as of 2026-10.
+// USD per 1M tokens, from published price lists (Anthropic 2026-10; Google Gemini API 2026-12, <=200k prompt).
 // No prompt caching is used, so only input and output are priced.
 export const PRICES: Record<string, { input: number; output: number }> = {
   "claude-opus-5-5": { input: 4, output: 20 },
   "claude-sonnet-5-5": { input: 2, output: 10 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5 },
+  "gemini-4-carbon": { input: 4, output: 20 },
+  "gemini-4-neon": { input: 3, output: 15 },
+  "gemini-4-hydrogen": { input: 1.5, output: 7.5 },
+  "gemini-3.8-flash": { input: 0.75, output: 3.75 },
+  "gemini-3.1-pro-preview": { input: 2, output: 12 },
+  "gemini-2.5-pro": { input: 1.25, output: 10 },
+  "gemini-2.5-flash": { input: 0.3, output: 2.5 },
+  "gemini-2.5-flash-lite": { input: 0.1, output: 0.4 },
 };
 
 export function costUsd(modelId: string, usage: Usage): number | null {

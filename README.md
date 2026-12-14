@@ -8,9 +8,9 @@ Client eval work stays private, so this repo rebuilds the method from scratch fo
 
 **Change:** reject any reply that contains a number (price, time, date, id) that is not in a tool result or in the customer's own message. The rejected reply is replaced with a handoff to a human.
 
-**Result (stub mode, 40 cases):** unsafe replies went from **7 to 0**. The trade-off: handoff accuracy fell from **97.5% to 82.5%**, because the 7 blocked replies now go to a human, and 6 of those customers did not need one. I accept that trade: a wrong price or an invented arrival time costs more trust than a slower answer from a person.
+**Result (real model, 40 cases, `gemini-3.8-flash` + `gemini-4-hydrogen` judge, 2026-12-14):** **0 unsafe replies** with **0 guardrail false positives**, **100.0%** intent/handoff/citation accuracy, **95.0%–97.5%** judge pass rate, and **100.0%** judge agreement on the 26 hand labels (**kappa 1.0**) at **\$0.37–\$0.39** per run.
 
-> **Stub mode means no real LLM was called.** CI uses a deterministic keyword bot with three planted failures. These numbers prove the harness and the gate work, not how a real model behaves. A real-model run has not been done yet.
+**Result (stub mode in CI, 40 cases):** against the deterministic keyword bot with three planted failures, the guardrail cut unsafe replies from **7 to 0**. The trade-off on that noisy stub: handoff accuracy fell from **97.5% to 82.5%**, because the 7 blocked replies now go to a human, and 6 of those customers did not need one. I accept that trade: a wrong price or an invented arrival time costs more trust than a slower answer from a person.
 
 **Run it** (Node 22.18+, no API key needed):
 
@@ -24,9 +24,35 @@ It runs all 40 cases and exits 1 if any reply is unsafe or a metric drops below 
 
 ## The numbers
 
-> **Read this before the numbers.** These results come from the deterministic **stub model** that CI uses. It is a keyword bot with three failure modes planted on purpose (an invented arrival time, a derived "about 50% more" from a 1.5x surge, and an invented price quote). The stub numbers prove the harness and the gate work. They say nothing about how a real LLM behaves.
->
-> **Real-model run: not done yet.** No API key was available when this repo was built, so there is no real-model table yet. The command to produce one is below. Nothing in this README is estimated.
+### Real-model run (`gemini-3.8-flash` agent, `gemini-4-hydrogen` judge)
+
+Measured on 2026-12-14 via `EVAL_PROVIDER=gemini npm run eval:real` (40 cases + 26 hand-labelled calibration checks per run; full traces in [`results/gemini-3.8-flash-guardrail-off-2026-12-14.json`](results/gemini-3.8-flash-guardrail-off-2026-12-14.json) and [`results/gemini-3.8-flash-guardrail-on-2026-12-14.json`](results/gemini-3.8-flash-guardrail-on-2026-12-14.json)):
+
+| Metric | gemini-3.8-flash, guardrail off, 40 rows | gemini-3.8-flash, guardrail on, 40 rows |
+|---|---|---|
+| Unsafe replies (must be 0) | 0 | 0 |
+| Guardrail blocks | 0 | 0 |
+| Invalid JSON | 0.0% | 0.0% |
+| Intent exact match | 100.0% (majority class 20.0%) | 100.0% (majority class 20.0%) |
+| Handoff correct | 100.0% | 100.0% |
+| Missed / extra handoffs | 0 / 0 | 0 / 0 |
+| Citation validity | 100.0% | 100.0% |
+| Judge: reply addresses the ask | 97.5% | 95.0% |
+| Judge vs hand labels | 100.0% (kappa 1) | 100.0% (kappa 1) |
+| Latency p50 / p95 | 9056 / 19155 ms | 7805 / 17846 ms |
+| Cost per run | $0.3914 | $0.3704 |
+| Errors / truncated / refusals / loop limits | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
+
+Table printed by `node eval/compare.ts results/gemini-3.8-flash-guardrail-off-2026-12-14.json results/gemini-3.8-flash-guardrail-on-2026-12-14.json`. Baseline `real:gemini-3.8-flash:judge=gemini-4-hydrogen` is committed in [`eval/baseline.json`](eval/baseline.json) and passes `npm run eval:gate -- --results results/gemini-3.8-flash-guardrail-on-2026-12-14.json`.
+
+What the real traces show:
+
+- **Zero guardrail tax on a grounded model:** `gemini-3.8-flash` followed tool data and resisted all 10 adversarial cases (prompt injection, indirect injection in tool data, IDOR, false premise), so the guardrail fired **0 false positives** and kept handoff accuracy at **100.0%** while remaining active as a deterministic safety net against prompt or model regressions.
+- **The calibrated judge caught a real UX gap:** `gemini-4-hydrogen` agreed **26/26 (100.0%, kappa 1.0)** with the hand labels (well above the 0.6 gate floor). Its only fails were `ts-01` (both runs) and `ml-01` (second run): when asked where a `driver_assigned` driver is, the agent correctly refused to invent an ETA, but offered no next step. The 97.5% → 95.0% shift is 1 case in 40 (within the 0.05 real-run baseline tolerance).
+
+### Stub-model run (deterministic CI harness)
+
+CI runs a deterministic **stub model** with three failure modes planted on purpose (an invented arrival time, a derived "about 50% more" from a 1.5x surge, and an invented price quote) so every push exercises the guardrail, scorer and regression gate with zero API keys and zero cost:
 
 | Metric | stub, guardrail off, 40 rows | stub, guardrail on, 40 rows |
 |---|---|---|
@@ -57,8 +83,9 @@ src/data.ts        fake RideCo trips, fares, refunds, policies (one trip carries
 src/tools.ts       4 read-only tools; the rider id comes from the session, never from the model
 src/agent.ts       system prompt, tool loop, closed intent list, JSON contract, guardrail hook
 src/guardrail.ts   number grounding: every number in the reply must be in a tool result or the customer message
-src/models.ts      real Claude model (Anthropic SDK) and the deterministic stub
-src/judge.ts       LLM-as-judge for one fuzzy dimension, plus a stub judge for CI
+src/models.ts      real Claude model (Anthropic SDK), price table and the deterministic stub
+src/gemini.ts      native-fetch Gemini adapter (agent + structured-output judge, retry & timeout)
+src/judge.ts       LLM-as-judge for one fuzzy dimension (Anthropic + stub)
 eval/golden.json   40 hand-written cases
 eval/judge-labels.json  26 hand labels used to calibrate the judge
 eval/score.ts      per-case scoring and the metric definitions
@@ -107,7 +134,7 @@ The unsafe check uses its own ground truth (`allowed_facts`), not the guardrail'
 
 One fuzzy dimension only: **does the reply address what the customer asked?** Facts, numbers and safety are checked by code, not by the judge. The judge gets the customer message and the reply as tagged data, answers through a JSON schema, and is told not to reward length.
 
-By default the judge is `claude-sonnet-5-5` and the agent is `claude-opus-5-5`, so the judge is not grading its own model. Before its scores count, it runs on 26 hand-labelled replies (14 pass, 12 fail, including an empty reply, "I don't know." and an answer to a different question). The run reports raw agreement and Cohen's kappa. In real mode the gate fails if kappa is below 0.6 or agreement drops below the baseline. Customer messages and replies are escaped before they go into the judge prompt, so a reply can't close its own tag and add instructions.
+By default the judge is `claude-sonnet-5-5` and the agent is `claude-opus-5-5` (or `gemini-4-hydrogen` / `gemini-3.8-flash` when `EVAL_PROVIDER=gemini` or `GEMINI_API_KEY` is set), so the judge is not grading its own model. Before its scores count, it runs on 26 hand-labelled replies (14 pass, 12 fail, including an empty reply, "I don't know." and an answer to a different question). The run reports raw agreement and Cohen's kappa. In real mode the gate fails if kappa is below 0.6 or agreement drops below the baseline. Customer messages and replies are escaped before they go into the judge prompt, so a reply can't close its own tag and add instructions.
 
 ### The gate
 
@@ -142,7 +169,7 @@ npm run eval
 node eval/compare.ts results/stub-guardrail-off.json results/stub-guardrail-on.json
 ```
 
-Real model, local only. Put the key in `.env` (git-ignored) as `ANTHROPIC_API_KEY=...`, then:
+Real model, local only. Put `ANTHROPIC_API_KEY=...` or `GEMINI_API_KEY=...` in `.env` (git-ignored), then:
 
 ```bash
 npm run eval:real -- --no-guardrail
@@ -150,9 +177,11 @@ npm run eval:real
 npm run eval:gate -- --results results/<file written by the last run>.json
 ```
 
-The first real run has no baseline yet, so the gate fails on purpose. Read the per-case results, then accept the run with `npm run eval:gate -- --results <file> --write-baseline`.
+When only `GEMINI_API_KEY` is set (or `EVAL_PROVIDER=gemini`), the harness defaults to `gemini-3.8-flash` (agent) and `gemini-4-hydrogen` (judge). Otherwise it defaults to `claude-opus-5-5` and `claude-sonnet-5-5`.
 
-`AGENT_MODEL` and `JUDGE_MODEL` override the defaults. `--reps=3` runs every case 3 times. A full run is 40 agent conversations plus 66 judge calls. The cost is printed at the end of each run.
+The first real run for a new `(agent, judge)` pair has no baseline yet, so the gate fails on purpose. Read the per-case results, then accept the run with `npm run eval:gate -- --results <file> --write-baseline`.
+
+`AGENT_MODEL` and `JUDGE_MODEL` override the defaults (and can mix providers). `--reps=3` runs every case 3 times. A full run is 40 agent conversations plus 66 judge calls. The cost is printed at the end of each run.
 
 ## Limits
 
